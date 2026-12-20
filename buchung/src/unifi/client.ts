@@ -192,14 +192,13 @@ export class UnifiClient {
       );
       if (pinRes.ok) {
         const body = await readJson(pinRes);
-        try {
-          assertUnifiOk(pinRes, body);
-        } catch {
-          /* ignore: fetch new PIN below */
-        }
-        const existingPin = pinFromApiData((body as UnifiApiBody).data);
-        if (existingPin) {
-          return { visitorId: options.existingVisitorId, pin: existingPin };
+        const apiBody = body as UnifiApiBody;
+        const apiOk = !apiBody.code || apiBody.code === "SUCCESS";
+        if (apiOk) {
+          const existingPin = pinFromApiData(apiBody.data);
+          if (existingPin) {
+            return { visitorId: options.existingVisitorId, pin: existingPin };
+          }
         }
       }
       const pin = await this.createPin();

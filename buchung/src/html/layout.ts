@@ -21,6 +21,12 @@ h2 { margin:0 0 .75rem; font-size:1.15rem; }
 .btn { display:inline-block; background:var(--accent); color:#fff; border:0; padding:.55rem 1rem; border-radius:8px; text-decoration:none; font-size:.95rem; cursor:pointer; }
 .btn.secondary { background:#e8edf2; color:var(--text); }
 .btn.danger { background:var(--danger); }
+.btn.block { display:block; width:100%; text-align:center; padding:.85rem 1rem; font-size:1.05rem; }
+.pin-code { font-size:2.25rem; font-weight:700; letter-spacing:.35em; font-variant-numeric: tabular-nums; text-align:center; margin:.75rem 0; }
+.pin-actions { display:flex; gap:.5rem; justify-content:center; flex-wrap:wrap; }
+.quick-list { display:flex; flex-direction:column; gap:.75rem; }
+.quick-item { border:1px solid var(--border); border-radius:10px; padding:.85rem 1rem; background:#fff; }
+.quick-item h3 { margin:0 0 .35rem; font-size:1rem; }
 .form-grid { display:grid; gap:.75rem; }
 label { display:block; font-weight:500; margin-bottom:.25rem; }
 input[type=text], input[type=email], input[type=date], input[type=password] { width:100%; padding:.5rem .6rem; border:1px solid var(--border); border-radius:8px; font-size:1rem; }
@@ -67,6 +73,7 @@ export function adminNav(extra?: string): string {
   return `
     <a href="/">Kalender</a>
     <a href="/buchungen/neu">Neue Buchung</a>
+    <a href="/schnell-pin">5-Min-PIN</a>
     <a href="/admin/unifi">UniFi</a>
   ${extra ? extra : ""}
     <form method="post" action="/logout" style="display:inline;margin-left:.75rem">

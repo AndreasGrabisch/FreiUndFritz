@@ -110,6 +110,19 @@ export function formatBerlinDateTime(unixSeconds: number): string {
   }).format(unixSeconds * 1000);
 }
 
+/** e.g. ``17:15 – 17:20 Uhr`` (Europe/Berlin, same calendar day). */
+export function formatBerlinTimeRange(startUnix: number, endUnix: number): string {
+  const fmt = new Intl.DateTimeFormat("de-DE", {
+    timeZone: BERLIN,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const start = fmt.format(startUnix * 1000);
+  const end = fmt.format(endUnix * 1000);
+  return `${start} – ${end} Uhr`;
+}
+
 export function todayYmdBerlin(now = new Date()): string {
   const fmt = new Intl.DateTimeFormat("en-CA", {
     timeZone: BERLIN,

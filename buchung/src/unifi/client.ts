@@ -29,10 +29,53 @@ async function readJson(res: Response): Promise<unknown> {
   }
 }
 
-function errorMessage(res: Response, body: unknown): string {
-  const b = body as { msg?: string; message?: string };
-  const detail = b.msg ?? b.message ?? `HTTP ${res.status}`;
-  return `UniFi: ${detail}`;
+type UnifiApiBody = {
+  code?: string;
+  msg?: string;
+  message?: string;
+  data?: unknown;
+};
+
+function unifiErrorMessage(res: Response, body: unknown): string {
+  const b = body as UnifiApiBody;
+  const code = b.code;
+  let msg = b.msg ?? b.message;
+  if (!msg) {
+    return `UniFi: ${code ?? `HTTP ${res.status}`}`;
+  }
+  const generic =
+    msg.toLowerCase() === "error" ||
+    msg.toLowerCase() === "failed" ||
+    msg.toLowerCase() === "success";
+  if (code && code !== "SUCCESS" && generic) {
+    return `UniFi: ${msg} (${code})`;
+  }
+  return `UniFi: ${msg}`;
+}
+
+function assertUnifiOk(res: Response, body: unknown): void {
+  const b = body as UnifiApiBody;
+  if (!res.ok) throw new Error(unifiErrorMessage(res, body));
+  if (b.code && b.code !== "SUCCESS") {
+    throw new Error(unifiErrorMessage(res, body));
+  }
+}
+
+function pinFromApiData(data: unknown): string | null {
+  if (typeof data === "string" && data.length > 0) return data;
+  if (data && typeof data === "object") {
+    const pin = (data as { pin_code?: string }).pin_code;
+    if (pin) return String(pin);
+  }
+  return null;
+}
+
+function missingPinError(body: unknown): string {
+  const b = body as UnifiApiBody;
+  const parts = ["UniFi: PIN fehlt in Antwort"];
+  if (b.code) parts.push(`code=${b.code}`);
+  if (b.msg) parts.push(`msg=${b.msg}`);
+  return parts.join(", ");
 }
 
 export class UnifiClient {
@@ -47,7 +90,7 @@ export class UnifiClient {
       headers: authHeaders(this.env),
     });
     const body = await readJson(res);
-    if (!res.ok) throw new Error(errorMessage(res, body));
+    assertUnifiOk(res, body);
     const data = (body as { data?: UnifiDoor[] }).data ?? [];
     return data.map((d) => ({ id: d.id, name: d.name }));
   }
@@ -59,10 +102,10 @@ export class UnifiClient {
       body: JSON.stringify({}),
     });
     const body = await readJson(res);
-    if (!res.ok) throw new Error(errorMessage(res, body));
-    const pin = (body as { data?: { pin_code?: string } }).data?.pin_code;
-    if (!pin) throw new Error("UniFi: PIN fehlt in Antwort");
-    return String(pin);
+    assertUnifiOk(res, body);
+    const pin = pinFromApiData((body as UnifiApiBody).data);
+    if (!pin) throw new Error(missingPinError(body));
+    return pin;
   }
 
   async createVisitor(
@@ -79,11 +122,12 @@ export class UnifiClient {
         email: booking.guest_email,
         start_time: booking.starts_at,
         end_time: booking.ends_at,
+        visit_reason: "Others",
         resources: [{ id: doorId, type: "door" }],
       }),
     });
     const body = await readJson(res);
-    if (!res.ok) throw new Error(errorMessage(res, body));
+    assertUnifiOk(res, body);
     const id = (body as { data?: { id?: string } }).data?.id;
     if (!id) throw new Error("UniFi: Besucher-ID fehlt");
     return id;
@@ -99,7 +143,7 @@ export class UnifiClient {
       },
     );
     const body = await readJson(res);
-    if (!res.ok) throw new Error(errorMessage(res, body));
+    assertUnifiOk(res, body);
   }
 
   async updateVisitor(
@@ -119,7 +163,7 @@ export class UnifiClient {
       }),
     });
     const body = await readJson(res);
-    if (!res.ok) throw new Error(errorMessage(res, body));
+    assertUnifiOk(res, body);
   }
 
   async deleteVisitor(visitorId: string): Promise<void> {
@@ -129,7 +173,7 @@ export class UnifiClient {
     });
     if (res.status === 404) return;
     const body = await readJson(res);
-    if (!res.ok) throw new Error(errorMessage(res, body));
+    assertUnifiOk(res, body);
   }
 
   /** Full provision flow for a new or retry sync. */
@@ -148,9 +192,13 @@ export class UnifiClient {
       );
       if (pinRes.ok) {
         const body = await readJson(pinRes);
-        const existingPin = (body as { data?: { pin_code?: string } }).data?.pin_code;
-        if (existingPin) {
-          return { visitorId: options.existingVisitorId, pin: String(existingPin) };
+        const apiBody = body as UnifiApiBody;
+        const apiOk = !apiBody.code || apiBody.code === "SUCCESS";
+        if (apiOk) {
+          const existingPin = pinFromApiData(apiBody.data);
+          if (existingPin) {
+            return { visitorId: options.existingVisitorId, pin: existingPin };
+          }
         }
       }
       const pin = await this.createPin();

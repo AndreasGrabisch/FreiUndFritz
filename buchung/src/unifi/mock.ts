@@ -47,7 +47,7 @@ export function createMockTransport(store: MockUnifiStore): UnifiTransport {
       if (path === "/api/v1/developer/credentials/pin_codes" && method === "POST") {
         const pin = String(store.pinSeq++);
         store.pins.set(pin, pin);
-        return Response.json({ data: { pin_code: pin } });
+        return Response.json({ code: "SUCCESS", data: pin, msg: "success" });
       }
 
       const pinMatch = /^\/api\/v1\/developer\/visitors\/([^/]+)\/pin_codes$/.exec(path);

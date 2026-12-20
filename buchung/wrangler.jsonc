@@ -17,7 +17,7 @@
     {
       "binding": "DB",
       "database_name": "frei-und-fritz-buchung",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "6cf58669-376d-47fd-97d7-ca68219bee55",
       "migrations_dir": "migrations"
     }
   ],
@@ -28,8 +28,7 @@
     {
       "class_name": "UnifiTlsProxy",
       "image": "./container/Dockerfile",
-      "scheduling_policy": "durable_object",
-      "instance_type": "dev",
+      "instance_type": "lite",
       "max_instances": 2,
       "name": "unifi-tls-proxy"
     }
@@ -47,12 +46,5 @@
       "tag": "v1-unifi-proxy",
       "new_sqlite_classes": ["UnifiTlsProxy"]
     }
-  ],
-  "exports": {
-    "UnifiTlsProxy": {
-      "type": "durable-object",
-      "storage": "sqlite",
-      "container": "unifi-tls-proxy"
-    }
-  }
+  ]
 }

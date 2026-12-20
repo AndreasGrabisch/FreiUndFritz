@@ -1,5 +1,6 @@
 import http from "node:http";
 import https from "node:https";
+import tls from "node:tls";
 import { URL } from "node:url";
 
 const PORT = Number(process.env.PORT || 8080);
@@ -17,21 +18,45 @@ const expectedFp = normalizeFingerprintSha256(
 
 function pinnedAgent(upstreamBase) {
   const u = new URL(upstreamBase);
-  return new https.Agent({
-    checkServerIdentity(_hostname, cert) {
-      const fp = normalizeFingerprintSha256(cert.fingerprint256 ?? "");
-      if (!expectedFp) {
-        return new Error("UNIFI_TLS_FINGERPRINT_SHA256 not set");
-      }
-      if (fp !== expectedFp) {
-        return new Error(
-          `TLS fingerprint mismatch: got ${cert.fingerprint256}`,
-        );
-      }
+  const agent = new https.Agent({ keepAlive: false });
+  // Self-signed upstream: CA check is replaced by SHA-256 pinning. The socket is
+  // handed to the HTTP layer only after the pin matched, so no request bytes
+  // (incl. Authorization) are sent to an unpinned peer.
+  agent.createConnection = (opts, cb) => {
+    if (!expectedFp) {
+      cb(new Error("UNIFI_TLS_FINGERPRINT_SHA256 not set"));
       return undefined;
-    },
-    servername: u.hostname,
-  });
+    }
+    const s = tls.connect({
+      ...opts,
+      servername: u.hostname,
+      rejectUnauthorized: false,
+    });
+    let done = false;
+    s.once("secureConnect", () => {
+      const cert = s.getPeerCertificate();
+      const fp = normalizeFingerprintSha256(cert?.fingerprint256 ?? "");
+      done = true;
+      if (fp !== expectedFp) {
+        s.destroy();
+        cb(
+          new Error(
+            "TLS fingerprint mismatch: got " + (cert?.fingerprint256 ?? "none"),
+          ),
+        );
+      } else {
+        cb(null, s);
+      }
+    });
+    s.once("error", (e) => {
+      if (!done) {
+        done = true;
+        cb(e);
+      }
+    });
+    return undefined;
+  };
+  return agent;
 }
 
 const server = http.createServer((req, res) => {

@@ -1,0 +1,58 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "frei-und-fritz-buchung",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "vars": {
+    "UNIFI_MODE": "container",
+    "UNIFI_BASE_URL": "https://gw-frei.frei-und-fritz.de:12445",
+    "TIMEZONE": "Europe/Berlin",
+    "CHECK_IN_TIME": "15:00",
+    "CHECK_OUT_TIME": "11:00",
+    "ALLOW_CF_ACCESS_HEADER": "false"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "frei-und-fritz-buchung",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["15 11 * * *"]
+  },
+  "containers": [
+    {
+      "class_name": "UnifiTlsProxy",
+      "image": "./container/Dockerfile",
+      "scheduling_policy": "durable_object",
+      "instance_type": "dev",
+      "max_instances": 2,
+      "name": "unifi-tls-proxy"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "UNIFI_PROXY",
+        "class_name": "UnifiTlsProxy"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1-unifi-proxy",
+      "new_sqlite_classes": ["UnifiTlsProxy"]
+    }
+  ],
+  "exports": {
+    "UnifiTlsProxy": {
+      "type": "durable-object",
+      "storage": "sqlite",
+      "container": "unifi-tls-proxy"
+    }
+  }
+}

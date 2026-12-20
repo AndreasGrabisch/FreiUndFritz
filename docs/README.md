@@ -33,6 +33,16 @@ Aktuelle Hardware- und Versicherungsfassung (nach Gröpke und UniFi-Diskussion):
 
 Kopien unter `zutritt-nuki/` (Vergleich, Protokoll, Kurz-Versicherung) auf die Dateien in dieser Tabelle verweisen, wenn sie abweichen.
 
+## Buchungstool statt Anny
+
+Zwei Pläne für ein schlankes Buchungstool mit UniFi-PIN, ohne Zahlung:
+
+| Datei | Inhalt |
+|---|---|
+| [buchung/README.md](buchung/README.md) | gemeinsamer Zuschnitt und Vergleich |
+| [buchung/plan-cloudflare-lean.md](buchung/plan-cloudflare-lean.md) | Plan A: Cloudflare Workers, D1, Resend |
+| [buchung/plan-bestehende-url.md](buchung/plan-bestehende-url.md) | Plan B: PHP auf dem bestehenden Strato-Hosting |
+
 ## Software
 
 Siehe [README im Repository-Root](../README.md).

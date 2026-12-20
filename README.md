@@ -28,6 +28,8 @@ pyproject.toml      – Project metadata & dependencies
 
 Planning documents for the residents' association (German): **[docs/](docs/README.md)** — Projektplan Nuki, Vergleich UniFi, Versicherung, Antwort Gröpke.
 
+Buchungstool statt Anny: **[docs/buchung/](docs/buchung/README.md)** — Plan A Cloudflare, Plan B bestehende URL.
+
 ## Getting Started
 
 ```bash

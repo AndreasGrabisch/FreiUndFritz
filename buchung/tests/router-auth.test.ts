@@ -16,6 +16,15 @@ describe("auth protection", () => {
     expect(res.headers.get("Location")).toContain("/login");
   });
 
+  it("redirects unauthenticated users from /schnell-pin to /login", async () => {
+    const req = new Request("http://example.com/schnell-pin");
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(req, env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toContain("/login");
+  });
+
   it("allows login and accesses calendar", async () => {
     const loginReq = new Request("http://example.com/login", {
       method: "POST",

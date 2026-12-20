@@ -1,5 +1,10 @@
 import type { Booking } from "../db.ts";
-import { formatDateDE } from "../dates.ts";
+import type { QuickPin } from "../quick-pins.ts";
+import {
+  quickPinDisplayStatus,
+  type QuickPinDisplayStatus,
+} from "../quick-pin-service.ts";
+import { formatDateDE, formatBerlinTimeRange, formatBerlinDateTime } from "../dates.ts";
 import { escapeHtml, layout, adminNav } from "./layout.ts";
 import { mailConfigured, type MailResult } from "../email.ts";
 import type { Env } from "../env.ts";
@@ -203,6 +208,123 @@ export function renderBookingDetail(
     </form>` : ""}
   </div>`;
   return layout("Buchung", body.replace("</motion>\n  </div>", "</div>"), adminNav());
+}
+
+function quickPinStatusBadge(status: QuickPinDisplayStatus): string {
+  const cls =
+    status === "aktiv" ? "ok" : status === "widerrufen" ? "err" : "pending";
+  return `<span class="badge ${cls}">${escapeHtml(status)}</span>`;
+}
+
+function renderQuickPinBlock(
+  id: string,
+  label: string,
+  pin: string | null,
+  startsAt: number,
+  expiresAt: number,
+  displayStatus: QuickPinDisplayStatus,
+  showRevoke: boolean,
+): string {
+  const pinBlock =
+    pin != null
+      ? `<div class="pin-code" id="pin-${escapeHtml(id)}">${escapeHtml(pin)}</div>
+      <div class="pin-actions">
+        <button type="button" class="btn secondary" data-copy-pin="${escapeHtml(pin)}">Kopieren</button>
+      </div>`
+      : `<p class="muted">PIN nicht verfügbar (widerrufen).</p>`;
+  const revoke = showRevoke
+    ? `<form method="post" action="/schnell-pin/${escapeHtml(id)}/revoke" style="margin-top:.75rem" onsubmit="return confirm('PIN sofort widerrufen?');">
+        <button class="btn danger block" type="submit">Sofort widerrufen</button>
+      </form>`
+    : "";
+  return `
+    <p class="muted">${escapeHtml(label)} · ${escapeHtml(formatBerlinTimeRange(startsAt, expiresAt))}</p>
+    <p>Status: ${quickPinStatusBadge(displayStatus)}</p>
+    ${pinBlock}
+    ${revoke}`;
+}
+
+export function renderQuickPinPage(
+  recent: Array<{ pin: QuickPin; plainPin: string | null }>,
+  flash?: { type: string; msg: string },
+  highlightId?: string,
+): string {
+  const f = flash
+    ? `<div class="flash ${flash.type}">${escapeHtml(flash.msg)}</div>`
+    : "";
+  const nowUnix = Math.floor(Date.now() / 1000);
+
+  let highlight = "";
+  if (highlightId) {
+    const row = recent.find((r) => r.pin.id === highlightId);
+    if (row) {
+      const st = quickPinDisplayStatus(row.pin, nowUnix);
+      highlight = `<div class="card">
+        <h2>Aktuelle Kurzzeit-PIN</h2>
+        ${renderQuickPinBlock(
+          row.pin.id,
+          row.pin.label,
+          row.plainPin,
+          row.pin.starts_at,
+          row.pin.expires_at,
+          st,
+          st === "aktiv",
+        )}
+      </div>`;
+    }
+  }
+
+  const items = recent
+    .map(({ pin, plainPin }) => {
+      const st = quickPinDisplayStatus(pin, nowUnix);
+      const showPin = pin.status !== "revoked";
+      return `<div class="quick-item">
+        <h3>${escapeHtml(pin.label)}</h3>
+        <p class="muted">${escapeHtml(formatBerlinDateTime(pin.starts_at))} · ${quickPinStatusBadge(st)}</p>
+        ${showPin && plainPin ? `<p class="pin-code" style="font-size:1.5rem;margin:.5rem 0">${escapeHtml(plainPin)}</p>
+          <p class="muted">${escapeHtml(formatBerlinTimeRange(pin.starts_at, pin.expires_at))}</p>
+          <button type="button" class="btn secondary" data-copy-pin="${escapeHtml(plainPin)}">Kopieren</button>` : ""}
+        ${st === "aktiv" ? `<form method="post" action="/schnell-pin/${escapeHtml(pin.id)}/revoke" style="margin-top:.5rem" onsubmit="return confirm('PIN widerrufen?');">
+          <button class="btn danger" type="submit">Sofort widerrufen</button>
+        </form>` : ""}
+      </div>`;
+    })
+    .join("");
+
+  const body = `${f}
+  ${highlight}
+  <div class="card">
+    <h2>5-Minuten-PIN</h2>
+    <p class="muted">Erzeugt einen UniFi-Zugangscode für genau 5 Minuten ab jetzt (${escapeHtml(formatBerlinTimeRange(nowUnix, nowUnix + 300))}). Beeinflusst keine Buchungen.</p>
+    <form method="post" action="/schnell-pin" class="form-grid">
+      <div>
+        <label for="label">Notiz (optional)</label>
+        <input id="label" name="label" type="text" placeholder="Handwerker / Paket" value="Kurzzeit-PIN">
+      </div>
+      <button class="btn block" type="submit">5-Minuten-PIN erzeugen</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Letzte Kurzzeit-PINs</h2>
+    <div class="quick-list">${items || '<p class="muted">Noch keine Kurzzeit-PINs.</p>'}</div>
+  </div>
+  <script>
+  document.querySelectorAll("[data-copy-pin]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const pin = btn.getAttribute("data-copy-pin") || "";
+      try {
+        await navigator.clipboard.writeText(pin);
+        const prev = btn.textContent;
+        btn.textContent = "Kopiert";
+        setTimeout(() => { btn.textContent = prev; }, 1500);
+      } catch {
+        alert("Kopieren fehlgeschlagen");
+      }
+    });
+  });
+  </script>`;
+
+  return layout("5-Min-PIN", body, adminNav());
 }
 
 export function renderUnifiDiagnose(

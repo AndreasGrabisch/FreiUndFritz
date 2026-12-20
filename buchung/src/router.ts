@@ -8,6 +8,8 @@ import {
 import { todayYmdBerlin } from "./dates.ts";
 import { listBookingsInMonth, listUpcomingBookings, getBooking } from "./db.ts";
 import { BookingService } from "./booking-service.ts";
+import { QuickPinService } from "./quick-pin-service.ts";
+import { listRecentQuickPins } from "./quick-pins.ts";
 import { UnifiClient } from "./unifi/client.ts";
 import { getUniFiMode } from "./env.ts";
 import {
@@ -16,6 +18,7 @@ import {
   renderNewBooking,
   renderBookingDetail,
   renderUnifiDiagnose,
+  renderQuickPinPage,
 } from "./html/pages.ts";
 
 function html(body: string, status = 200): Response {
@@ -72,6 +75,65 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   if (admin instanceof Response) return admin;
 
   const svc = new BookingService(env);
+  const quickPins = new QuickPinService(env);
+
+  async function renderQuickPinList(highlightId?: string, flash?: { type: string; msg: string }) {
+    const recent = await listRecentQuickPins(env.DB, 10);
+    const withPins = await Promise.all(
+      recent.map(async (pin) => ({
+        pin,
+        plainPin: pin.status === "revoked" ? null : await quickPins.revealPin(pin),
+      })),
+    );
+    return html(renderQuickPinPage(withPins, flash, highlightId));
+  }
+
+  if (path === "/schnell-pin") {
+    if (method === "GET") {
+      const flashMsg = url.searchParams.get("flash");
+      const flash = flashMsg ? { type: "ok", msg: flashMsg } : undefined;
+      const highlight = url.searchParams.get("id") ?? undefined;
+      return renderQuickPinList(highlight, flash);
+    }
+    if (method === "POST") {
+      const form = await readForm(request);
+      const label = (form.get("label") ?? "").trim() || "Kurzzeit-PIN";
+      try {
+        const created = await quickPins.create(label, admin.email);
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: `/schnell-pin?id=${encodeURIComponent(created.id)}&flash=${encodeURIComponent("PIN erzeugt.")}`,
+          },
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Fehler beim Erzeugen";
+        return renderQuickPinList(undefined, { type: "err", msg });
+      }
+    }
+  }
+
+  const revokeQuickMatch = /^\/schnell-pin\/([^/]+)\/revoke$/.exec(path);
+  if (revokeQuickMatch && method === "POST") {
+    const id = revokeQuickMatch[1]!;
+    try {
+      const result = await quickPins.revoke(id);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `/schnell-pin?flash=${encodeURIComponent(result.message)}&id=${encodeURIComponent(id)}`,
+        },
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Widerruf fehlgeschlagen";
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `/schnell-pin?flash=${encodeURIComponent(msg)}&id=${encodeURIComponent(id)}`,
+        },
+      });
+    }
+  }
 
   if (path === "/" && method === "GET") {
     const now = new Date();

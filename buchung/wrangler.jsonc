@@ -11,7 +11,7 @@
     "TIMEZONE": "Europe/Berlin",
     "CHECK_IN_TIME": "15:00",
     "CHECK_OUT_TIME": "11:00",
-    "ALLOW_CF_ACCESS_HEADER": "false"
+    "ENABLE_PASSWORD_LOGIN": "false"
   },
   "d1_databases": [
     {

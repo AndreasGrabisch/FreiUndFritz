@@ -21,7 +21,8 @@ export default defineWorkersConfig({
             SESSION_SECRET: "test-session-secret-32chars-minimum!!",
             PIN_ENCRYPTION_KEY:
               "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            ALLOW_CF_ACCESS_HEADER: "false",
+            ENABLE_PASSWORD_LOGIN: "true",
+            BOOTSTRAP_SUPER_ADMIN_EMAIL: "admin-a@example.invalid",
           },
         },
       },

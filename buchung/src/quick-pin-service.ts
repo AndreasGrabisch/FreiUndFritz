@@ -33,7 +33,7 @@ export class QuickPinService {
     return new Date().toISOString();
   }
 
-  async create(labelInput: string, createdBy: string): Promise<QuickPin> {
+  async create(labelInput: string, createdBy: string, presetId?: string): Promise<QuickPin> {
     const label = sanitizeQuickPinLabel(labelInput);
     const doorId = this.env.UNIFI_DOOR_ID;
     if (!doorId) throw new Error("UNIFI_DOOR_ID ist nicht konfiguriert.");
@@ -56,7 +56,7 @@ export class QuickPinService {
 
     const key = await importPinKey(this.env.PIN_ENCRYPTION_KEY);
     const pinEncrypted = await encryptPin(key, pin);
-    const id = newQuickPinId();
+    const id = presetId ?? newQuickPinId();
     const nowIso = this.nowIso();
     await insertQuickPin(this.env.DB, {
       id,

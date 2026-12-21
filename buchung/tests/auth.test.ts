@@ -10,6 +10,7 @@ import type { Env } from "../src/env.ts";
 const env = {
   ADMIN_PASSWORD: "test-admin-password",
   SESSION_SECRET: "test-session-secret-32chars-minimum!!",
+  ENABLE_PASSWORD_LOGIN: "true",
 } as Env;
 
 describe("admin session", () => {

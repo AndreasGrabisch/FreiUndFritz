@@ -6,6 +6,7 @@ Zwei Umsetzungspläne für ein schlankes Buchungstool. Es ersetzt Anny für **ei
 |---|---|---|
 | A — lean mit Cloudflare | [plan-cloudflare-lean.md](plan-cloudflare-lean.md) | Worker, D1, Cron, Resend. Kein eigener Server. |
 | B — bestehende URL | [plan-bestehende-url.md](plan-bestehende-url.md) | PHP auf dem vorhandenen Strato-Hosting von `frei-und-fritz.de`. |
+| Multi-Admin & Audit (Konzept) | [admin-zugang-und-audit.md](admin-zugang-und-audit.md) | Cloudflare Access + JWT, Rollen, D1-Audit-Log — Planung für den PoC unter `buchung/`. |
 
 Beide Pläne nutzen dieselbe Fachlogik. Unterschiedlich sind Hosting, Sprache und die Vorprüfungen.
 

@@ -5,7 +5,7 @@ import {
   type QuickPinDisplayStatus,
 } from "../quick-pin-service.ts";
 import { formatDateDE, formatBerlinTimeRange, formatBerlinDateTime } from "../dates.ts";
-import { escapeHtml, layout, adminNav } from "./layout.ts";
+import { escapeHtml, layout } from "./layout.ts";
 import type { AdminUser } from "../admin-users.ts";
 import type { AuditLogRow, ChainVerifyResult } from "../audit.ts";
 import { mailConfigured, type MailResult } from "../email.ts";
@@ -43,7 +43,7 @@ export function renderLogin(next: string, error?: string): string {
       <button class="btn" type="submit">Anmelden</button>
     </form>
   </div>`;
-  return layout("Anmelden", body, "");
+  return layout("Anmelden", body);
 }
 
 export function renderCalendar(
@@ -120,7 +120,7 @@ export function renderCalendar(
     </table>
   </div>`;
 
-  return layout("Kalender", body, adminNav(user));
+  return layout("Kalender", body, { user, path: "/" });
 }
 
 export function renderNewBooking(
@@ -154,7 +154,7 @@ export function renderNewBooking(
       <button class="btn" type="submit">Buchung anlegen</button>
     </form>
   </div>`;
-  return layout("Neue Buchung", body, adminNav(user));
+  return layout("Neue Buchung", body, { user, path: "/buchungen/neu" });
 }
 
 export function renderBookingDetail(
@@ -218,7 +218,7 @@ export function renderBookingDetail(
       <button class="btn danger" type="submit">Stornieren</button>
     </form>` : ""}
   </div>`;
-  return layout("Buchung", body, adminNav(user));
+  return layout("Buchung", body, { user, path: `/buchungen/${booking.id}` });
 }
 
 function quickPinStatusBadge(status: QuickPinDisplayStatus): string {
@@ -336,7 +336,7 @@ export function renderQuickPinPage(
   });
   </script>`;
 
-  return layout("5-Min-PIN", body, adminNav(user));
+  return layout("5-Min-PIN", body, { user, path: "/schnell-pin" });
 }
 
 export function renderUnifiDiagnose(
@@ -362,7 +362,7 @@ export function renderUnifiDiagnose(
     <p class="muted">Modus: <strong>${escapeHtml(mode)}</strong> · Endpoint: <code>GET /api/v1/developer/doors</code></p>
     ${list}
   </div>`;
-  return layout("UniFi", body, adminNav(user));
+  return layout("UniFi", body, { user, path: "/admin/unifi" });
 }
 
 export function renderAdminUsersPage(
@@ -450,7 +450,7 @@ export function renderAdminUsersPage(
       <button class="btn" type="submit">Anlegen</button>
     </form>
   </div>`;
-  return layout("Admins", body, adminNav(current));
+  return layout("Admins", body, { user: current, path: "/admin/admins" });
 }
 
 export function renderAuditPage(
@@ -562,5 +562,5 @@ export function renderAuditPage(
       ${page < pages ? `<a class="btn secondary" href="/admin/audit?${escapeHtml(qs(page + 1))}">Weiter →</a>` : ""}
     </div>
   </div>`;
-  return layout("Audit", body, adminNav(user));
+  return layout("Audit", body, { user, path: "/admin/audit" });
 }

@@ -2,6 +2,7 @@ import type { Env } from "./env.ts";
 import { listExpiredVisitors, listSyncErrors, updateSyncState, getBooking } from "./db.ts";
 import { UnifiClient } from "./unifi/client.ts";
 import { BookingService } from "./booking-service.ts";
+import { pruneAuditLogByRetention, verifyAuditHashChain } from "./audit.ts";
 
 export async function runDailyMaintenance(env: Env): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
@@ -34,5 +35,15 @@ export async function runDailyMaintenance(env: Env): Promise<void> {
   for (const b of errors) {
     const fresh = (await getBooking(env.DB, b.id)) ?? b;
     await svc.syncUnifi(fresh, { sendMail: false });
+  }
+
+  const pruned = await pruneAuditLogByRetention(env.DB);
+  if (pruned > 0) {
+    console.log(`audit retention: ${pruned} Einträge gelöscht`);
+  }
+
+  const chain = await verifyAuditHashChain(env.DB, 5000);
+  if (!chain.ok) {
+    console.error("audit hash chain broken", chain.firstBrokenId, chain.message);
   }
 }

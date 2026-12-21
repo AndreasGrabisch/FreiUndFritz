@@ -6,6 +6,8 @@ import {
 } from "../quick-pin-service.ts";
 import { formatDateDE, formatBerlinTimeRange, formatBerlinDateTime } from "../dates.ts";
 import { escapeHtml, layout, adminNav } from "./layout.ts";
+import type { AdminUser } from "../admin-users.ts";
+import type { AuditLogRow, ChainVerifyResult } from "../audit.ts";
 import { mailConfigured, type MailResult } from "../email.ts";
 import type { Env } from "../env.ts";
 import type { UnifiDoor } from "../unifi/types.ts";
@@ -27,9 +29,13 @@ export function renderLogin(next: string, error?: string): string {
   const body = `${flash}
   <div class="card">
     <h2>Admin-Anmeldung</h2>
-    <p class="muted">Für den PoC auf workers.dev. Später optional über Cloudflare Access.</p>
+    <p class="muted">Nur wenn ENABLE_PASSWORD_LOGIN=true (lokale Entwicklung).</p>
     <form method="post" action="/login" class="form-grid">
       <input type="hidden" name="next" value="${escapeHtml(next)}">
+      <div>
+        <label for="email">Admin-E-Mail</label>
+        <input id="email" name="email" type="email" autocomplete="username" required placeholder="admin-a@example.invalid">
+      </div>
       <div>
         <label for="password">Passwort</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
@@ -46,6 +52,7 @@ export function renderCalendar(
   bookings: Booking[],
   list: Booking[],
   env: Env,
+  user: AdminUser,
 ): string {
   const busyDays = new Set<string>();
   for (const b of bookings) {
@@ -113,10 +120,13 @@ export function renderCalendar(
     </table>
   </div>`;
 
-  return layout("Kalender", body, adminNav());
+  return layout("Kalender", body, adminNav(user));
 }
 
-export function renderNewBooking(flash?: { type: string; msg: string }): string {
+export function renderNewBooking(
+  flash?: { type: string; msg: string },
+  user?: AdminUser,
+): string {
   const f = flash
     ? `<div class="flash ${flash.type}">${escapeHtml(flash.msg)}</div>`
     : "";
@@ -144,7 +154,7 @@ export function renderNewBooking(flash?: { type: string; msg: string }): string 
       <button class="btn" type="submit">Buchung anlegen</button>
     </form>
   </div>`;
-  return layout("Neue Buchung", body, adminNav());
+  return layout("Neue Buchung", body, adminNav(user));
 }
 
 export function renderBookingDetail(
@@ -152,6 +162,7 @@ export function renderBookingDetail(
   pin: string | null,
   mail: MailResult | null,
   flash?: { type: string; msg: string },
+  user?: AdminUser,
 ): string {
   const f = flash
     ? `<div class="flash ${flash.type}">${escapeHtml(flash.msg)}</div>`
@@ -207,7 +218,7 @@ export function renderBookingDetail(
       <button class="btn danger" type="submit">Stornieren</button>
     </form>` : ""}
   </div>`;
-  return layout("Buchung", body.replace("</motion>\n  </div>", "</div>"), adminNav());
+  return layout("Buchung", body, adminNav(user));
 }
 
 function quickPinStatusBadge(status: QuickPinDisplayStatus): string {
@@ -248,6 +259,7 @@ export function renderQuickPinPage(
   recent: Array<{ pin: QuickPin; plainPin: string | null }>,
   flash?: { type: string; msg: string },
   highlightId?: string,
+  user?: AdminUser,
 ): string {
   const f = flash
     ? `<div class="flash ${flash.type}">${escapeHtml(flash.msg)}</div>`
@@ -324,13 +336,14 @@ export function renderQuickPinPage(
   });
   </script>`;
 
-  return layout("5-Min-PIN", body, adminNav());
+  return layout("5-Min-PIN", body, adminNav(user));
 }
 
 export function renderUnifiDiagnose(
   doors: UnifiDoor[] | null,
   error: string | null,
   mode: string,
+  user?: AdminUser,
 ): string {
   const err = error ? `<div class="flash err">${escapeHtml(error)}</div>` : "";
   const list =
@@ -344,9 +357,166 @@ export function renderUnifiDiagnose(
       : `<p class="muted">Keine Türen geladen.</p>`;
   const body = `${err}
   <div class="card">
+    <p><a href="/">← Zurück zum Kalender</a></p>
     <h2>UniFi-Diagnose</h2>
     <p class="muted">Modus: <strong>${escapeHtml(mode)}</strong> · Endpoint: <code>GET /api/v1/developer/doors</code></p>
     ${list}
   </div>`;
-  return layout("UniFi", body, adminNav());
+  return layout("UniFi", body, adminNav(user));
+}
+
+export function renderAdminUsersPage(
+  users: AdminUser[],
+  current: AdminUser,
+  flash?: { type: string; msg: string },
+): string {
+  const f = flash ? `<div class="flash ${flash.type}">${escapeHtml(flash.msg)}</div>` : "";
+  const rows = users
+    .map((u) => {
+      const roleForm = `<form method="post" action="/admin/admins/${escapeHtml(u.id)}/role" style="display:flex;gap:.35rem;flex-wrap:wrap">
+        <select name="role">
+          <option value="super_admin" ${u.role === "super_admin" ? "selected" : ""}>super_admin</option>
+          <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
+          <option value="door_helper" ${u.role === "door_helper" ? "selected" : ""}>door_helper</option>
+        </select>
+        <button class="btn secondary" type="submit">Rolle</button>
+      </form>`;
+      const toggle =
+        u.status === "disabled"
+          ? `<form method="post" action="/admin/admins/${escapeHtml(u.id)}/enable"><button class="btn secondary" type="submit">Reaktivieren</button></form>`
+          : `<form method="post" action="/admin/admins/${escapeHtml(u.id)}/disable" onsubmit="return confirm('Admin sperren?');"><button class="btn danger" type="submit">Sperren</button></form>`;
+      return `<tr>
+        <td>${escapeHtml(u.email)}</td>
+        <td>${escapeHtml(u.role)}</td>
+        <td>${escapeHtml(u.status)}</td>
+        <td>${roleForm}</td>
+        <td>${u.id === current.id ? '<span class="muted">Sie</span>' : toggle}</td>
+      </tr>`;
+    })
+    .join("");
+  const body = `${f}
+  <div class="card">
+    <p><a href="/">← Zurück</a> · <a href="/admin/audit">Audit</a></p>
+    <h2>Admin-Benutzer</h2>
+    <table>
+      <thead><tr><th>E-Mail</th><th>Rolle</th><th>Status</th><th>Rolle ändern</th><th>Sperre</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Neuen Admin einladen</h2>
+    <form method="post" action="/admin/admins" class="form-grid">
+      <div>
+        <label for="email">E-Mail</label>
+        <input id="email" name="email" type="email" required placeholder="admin-b@example.invalid">
+      </div>
+      <div>
+        <label for="role">Rolle</label>
+        <select id="role" name="role">
+          <option value="admin">admin</option>
+          <option value="door_helper">door_helper</option>
+          <option value="super_admin">super_admin</option>
+        </select>
+      </div>
+      <button class="btn" type="submit">Anlegen</button>
+    </form>
+  </div>`;
+  return layout("Admins", body, adminNav(current));
+}
+
+export function renderAuditPage(
+  rows: AuditLogRow[],
+  total: number,
+  page: number,
+  filters: {
+    from?: string;
+    to?: string;
+    action?: string;
+    actorEmail?: string;
+    result?: string;
+  },
+  chain: ChainVerifyResult,
+  user: AdminUser,
+): string {
+  const pageSize = 50;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const qs = (p: number) => {
+    const sp = new URLSearchParams();
+    if (filters.from) sp.set("from", filters.from);
+    if (filters.to) sp.set("to", filters.to);
+    if (filters.action) sp.set("action", filters.action);
+    if (filters.actorEmail) sp.set("actor", filters.actorEmail);
+    if (filters.result) sp.set("result", filters.result);
+    sp.set("page", String(p));
+    return sp.toString();
+  };
+  const chainBadge = chain.ok
+    ? `<span class="badge ok">Hash-Kette OK (${chain.checked})</span>`
+    : `<span class="badge err">${escapeHtml(chain.message)}</span>`;
+
+  const exportLinks =
+    user.role === "super_admin"
+      ? `<div class="toolbar">
+      <a class="btn secondary" href="/admin/audit/export?format=csv&${escapeHtml(qs(1))}">CSV-Export</a>
+      <a class="btn secondary" href="/admin/audit/export?format=json&${escapeHtml(qs(1))}">JSON-Export</a>
+    </div>`
+      : "";
+
+  const tableRows = rows
+    .map(
+      (r) => `<tr>
+      <td>${escapeHtml(r.occurred_at)}</td>
+      <td>${escapeHtml(r.actor_email)}</td>
+      <td>${escapeHtml(r.action)}</td>
+      <td>${escapeHtml(r.result)}</td>
+      <td>${escapeHtml(r.target_type ?? "")}${r.target_id ? ` / ${escapeHtml(r.target_id)}` : ""}</td>
+    </tr>`,
+    )
+    .join("");
+
+  const body = `
+  <div class="card">
+    <p><a href="/">← Zurück</a>${user.role === "super_admin" ? ' · <a href="/admin/admins">Admins</a>' : ""}</p>
+    <h2>Audit-Log</h2>
+    <p>${chainBadge}</p>
+    ${exportLinks}
+    <form method="get" action="/admin/audit" class="filter-grid">
+      <div>
+        <label>Von (ISO)</label>
+        <input name="from" type="text" value="${escapeHtml(filters.from ?? "")}" placeholder="2026-01-01T00:00:00.000Z">
+      </div>
+      <div>
+        <label>Bis (ISO)</label>
+        <input name="to" type="text" value="${escapeHtml(filters.to ?? "")}">
+      </div>
+      <div>
+        <label>Aktion</label>
+        <input name="action" type="text" value="${escapeHtml(filters.action ?? "")}">
+      </div>
+      <div>
+        <label>E-Mail</label>
+        <input name="actor" type="text" value="${escapeHtml(filters.actorEmail ?? "")}">
+      </div>
+      <div>
+        <label>Ergebnis</label>
+        <select name="result">
+          <option value="">alle</option>
+          <option value="ok" ${filters.result === "ok" ? "selected" : ""}>ok</option>
+          <option value="denied" ${filters.result === "denied" ? "selected" : ""}>denied</option>
+          <option value="error" ${filters.result === "error" ? "selected" : ""}>error</option>
+        </select>
+      </div>
+      <div style="align-self:end"><button class="btn secondary" type="submit">Filtern</button></div>
+    </form>
+    <table>
+      <thead><tr><th>Zeit (UTC)</th><th>Actor</th><th>Aktion</th><th>Ergebnis</th><th>Ziel</th></tr></thead>
+      <tbody>${tableRows || '<tr><td colspan="5" class="muted">Keine Einträge</td></tr>'}</tbody>
+    </table>
+    <p class="muted">Seite ${page} / ${pages} (${total} Einträge)</p>
+    <div>
+      ${page > 1 ? `<a class="btn secondary" href="/admin/audit?${escapeHtml(qs(page - 1))}">← Zurück</a> ` : ""}
+      ${page < pages ? `<a class="btn secondary" href="/admin/audit?${escapeHtml(qs(page + 1))}">Weiter →</a>` : ""}
+    </div>
+  </div>`;
+  return layout("Audit", body, adminNav(user));
 }

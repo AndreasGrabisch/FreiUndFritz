@@ -72,7 +72,11 @@ Worker-Variablen in `wrangler.jsonc` (oder per Dashboard):
 | `UNIFI_MODE` | `container` (Standard), `direct`, `mock` |
 | `UNIFI_BASE_URL` | z. B. `https://gw-frei.frei-und-fritz.de:12445` |
 | `UNIFI_TLS_FINGERPRINT_SHA256` | SHA-256-Zertifikatsfingerprint für Container-Proxy |
-| `ALLOW_CF_ACCESS_HEADER` | `true` → `Cf-Access-Authenticated-User-Email` als Admin |
+| `ENABLE_PASSWORD_LOGIN` | `true` nur lokal/Tests; Produktion `false` (Cloudflare Access) |
+| `CF_ACCESS_TEAM_DOMAIN` | Team-Domain für JWT-`iss` / JWKS |
+| `CF_ACCESS_AUD` | Access Application Audience |
+| `BOOTSTRAP_SUPER_ADMIN_EMAIL` | optional, idempotenter erster `super_admin` |
+| `ALERT_EMAILS` | kommagetrennt; leer = keine Security-Mails |
 
 Für den Container-Proxy zusätzlich im Container-Runtime (Wrangler Container-Env / Secret):
 
@@ -102,7 +106,9 @@ Der Container lehnt abweichende Zertifikate hart ab (`checkServerIdentity`).
 
 ## Routen (Admin)
 
-- `/login` — Passwort-Login (PoC)
+- `/login` — Passwort-Login (nur wenn `ENABLE_PASSWORD_LOGIN=true`)
+- `/admin/admins` — Admin-Verwaltung (`super_admin`)
+- `/admin/audit` — Audit-Log (`super_admin`, `admin` lesend)
 - `/` — Monatskalender
 - `/buchungen/neu` — Buchung anlegen
 - `/buchungen/:id` — Detail, Sync-Retry, Mail, Ändern, Storno

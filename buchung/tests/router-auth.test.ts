@@ -1,10 +1,14 @@
 import { env, applyD1Migrations, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it, beforeAll } from "vitest";
 import worker from "../src/index.ts";
+import { seedActiveAdmin } from "./helpers/seed-admin.ts";
+
+const ADMIN_EMAIL = "admin-a@example.invalid";
 
 describe("auth protection", () => {
   beforeAll(async () => {
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+    await seedActiveAdmin(env, ADMIN_EMAIL, "super_admin");
   });
 
   it("redirects unauthenticated users to /login", async () => {
@@ -29,7 +33,7 @@ describe("auth protection", () => {
     const loginReq = new Request("http://example.com/login", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "password=test-admin-password&next=/",
+      body: `email=${encodeURIComponent(ADMIN_EMAIL)}&password=test-admin-password&next=/`,
     });
     const ctx1 = createExecutionContext();
     const loginRes = await worker.fetch(loginReq, env, ctx1);

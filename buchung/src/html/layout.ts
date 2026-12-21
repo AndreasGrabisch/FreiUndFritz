@@ -3,16 +3,116 @@ import { escapeHtml } from "./layout-core.ts";
 
 export { escapeHtml } from "./layout-core.ts";
 
+export type LayoutNavOptions = {
+  user?: AdminUser;
+  /** Normalisiert ohne trailing slash, z. B. `/` oder `/admin/audit`. */
+  path: string;
+};
+
+type NavItem = { href: string; label: string; isActive: (path: string) => boolean };
+
 const baseStyles = `
-:root { --bg:#f4f6f8; --card:#fff; --text:#1a1a1a; --muted:#5c6570; --accent:#1e6b52; --danger:#b42318; --border:#dde3ea; }
+:root {
+  --bg:#f4f6f8; --card:#fff; --text:#1a1a1a; --muted:#5c6570;
+  --accent:#1e6b52; --accent-soft:#e8f3ee; --danger:#b42318; --border:#dde3ea;
+}
 * { box-sizing: border-box; }
 html, body { overflow-x:hidden; max-width:100%; }
 body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); line-height:1.45; }
-header { background:var(--card); border-bottom:1px solid var(--border); padding:.75rem 1rem; }
-header .wrap { max-width:960px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
-header h1 { font-size:1.1rem; margin:0; font-weight:600; }
-nav a { color:var(--accent); text-decoration:none; margin-left:.75rem; font-size:.95rem; white-space:nowrap; }
-main { max-width:960px; margin:0 auto; padding:1rem; overflow-x:hidden; }
+header {
+  background:var(--card);
+  border-bottom:1px solid var(--border);
+  padding:.75rem 1rem .85rem;
+  box-shadow:0 1px 0 rgba(15,23,42,.04);
+}
+header .shell { max-width:1120px; margin:0 auto; }
+.header-bar {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto;
+  grid-template-areas:"title logout" "nav nav";
+  gap:.55rem .75rem;
+  align-items:center;
+}
+.header-bar h1 {
+  grid-area:title;
+  font-size:1.02rem;
+  margin:0;
+  font-weight:650;
+  letter-spacing:-.01em;
+  color:var(--text);
+}
+.logout-form { grid-area:logout; margin:0; flex-shrink:0; }
+.btn.logout {
+  padding:.42rem .8rem;
+  font-size:.85rem;
+  font-weight:500;
+  border-radius:999px;
+  line-height:1.2;
+}
+.header-nav {
+  grid-area:nav;
+  display:flex;
+  flex-wrap:nowrap;
+  gap:.35rem;
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
+  scroll-snap-type:x proximity;
+  padding:.1rem .15rem .2rem;
+  margin:0 -.15rem;
+  scrollbar-width:none;
+}
+.header-nav::-webkit-scrollbar { display:none; }
+.nav-pill {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:2.5rem;
+  padding:0 .9rem;
+  border-radius:999px;
+  white-space:nowrap;
+  scroll-snap-align:start;
+  flex-shrink:0;
+  color:var(--muted);
+  background:var(--bg);
+  border:1px solid var(--border);
+  text-decoration:none;
+  font-size:.875rem;
+  font-weight:550;
+  transition:background .15s ease, color .15s ease, border-color .15s ease;
+}
+.nav-pill:hover {
+  color:var(--text);
+  background:#eef2f6;
+  border-color:#cdd6e0;
+}
+.nav-pill.is-active {
+  background:var(--accent);
+  color:#fff;
+  border-color:var(--accent);
+  box-shadow:0 1px 2px rgba(30,107,82,.22);
+}
+.nav-pill.is-active:hover {
+  background:#185a45;
+  border-color:#185a45;
+  color:#fff;
+}
+@media (min-width: 960px) {
+  header { padding:.85rem 1.25rem .95rem; }
+  .header-bar {
+    grid-template-columns:auto minmax(0, 1fr) auto;
+    grid-template-areas:"title nav logout";
+    gap:.75rem 1.25rem;
+  }
+  .header-bar h1 { font-size:1.08rem; }
+  .header-nav {
+    flex-wrap:wrap;
+    overflow-x:visible;
+    justify-content:flex-start;
+    margin:0;
+    padding:.1rem 0;
+  }
+}
+main { max-width:1120px; margin:0 auto; padding:1rem; overflow-x:hidden; }
 .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:1rem 1.1rem; margin-bottom:1rem; max-width:100%; overflow:hidden; }
 .table-scroll { overflow-x:auto; max-width:100%; -webkit-overflow-scrolling:touch; }
 .table-scroll table { min-width:36rem; }
@@ -56,7 +156,6 @@ th, td { text-align:left; padding:.45rem .35rem; border-bottom:1px solid var(--b
 .toolbar { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin-bottom:1rem; }
 .filter-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap:.5rem; margin-bottom:1rem; }
 @media (max-width: 640px) {
-  nav a { margin-left:.45rem; font-size:.82rem; }
   .admin-table-desktop { display:none; }
   .admin-mobile-list { display:block; }
   .table-scroll { display:none; }
@@ -66,7 +165,103 @@ th, td { text-align:left; padding:.45rem .35rem; border-bottom:1px solid var(--b
 }
 `;
 
-export function layout(title: string, body: string, nav?: string): string {
+function normalizePath(path: string): string {
+  const p = path.replace(/\/$/, "") || "/";
+  return p;
+}
+
+function navItemsForUser(user: AdminUser): NavItem[] {
+  const role = user.role;
+  const items: NavItem[] = [];
+  if (role === "super_admin" || role === "admin") {
+    items.push({
+      href: "/",
+      label: "Kalender",
+      isActive: (p) => p === "/",
+    });
+    items.push({
+      href: "/buchungen/neu",
+      label: "Neue Buchung",
+      isActive: (p) => p === "/buchungen/neu",
+    });
+  }
+  if (role === "super_admin" || role === "admin" || role === "door_helper") {
+    items.push({
+      href: "/schnell-pin",
+      label: "5-Min-PIN",
+      isActive: (p) => p === "/schnell-pin" || p.startsWith("/schnell-pin/"),
+    });
+  }
+  if (role === "super_admin" || role === "admin") {
+    items.push({
+      href: "/admin/unifi",
+      label: "UniFi",
+      isActive: (p) => p === "/admin/unifi",
+    });
+    items.push({
+      href: "/admin/audit",
+      label: "Audit",
+      isActive: (p) => p === "/admin/audit" || p.startsWith("/admin/audit/"),
+    });
+  }
+  if (role === "super_admin") {
+    items.push({
+      href: "/admin/admins",
+      label: "Admins",
+      isActive: (p) => p === "/admin/admins" || p.startsWith("/admin/admins/"),
+    });
+  }
+  return items;
+}
+
+function renderNavPills(user: AdminUser, path: string): string {
+  const norm = normalizePath(path);
+  const items = navItemsForUser(user);
+  return items
+    .map((item) => {
+      const active = item.isActive(norm);
+      const cls = active ? "nav-pill is-active" : "nav-pill";
+      const aria = active ? ' aria-current="page"' : "";
+      return `<a class="${cls}" href="${item.href}"${aria}>${escapeHtml(item.label)}</a>`;
+    })
+    .join("");
+}
+
+function renderLogoutForm(): string {
+  return `<form class="logout-form" method="post" action="/logout">
+      <button class="btn secondary logout" type="submit">Abmelden</button>
+    </form>`;
+}
+
+export function renderAppHeader(options?: LayoutNavOptions): string {
+  if (!options?.user) {
+    return `<div class="header-bar">
+      <h1>Frei &amp; Fritz — Buchung</h1>
+    </div>`;
+  }
+  const pills = renderNavPills(options.user, options.path);
+  return `<div class="header-bar">
+      <h1>Frei &amp; Fritz — Buchung</h1>
+      <nav class="header-nav" aria-label="Hauptnavigation">${pills}</nav>
+      ${renderLogoutForm()}
+    </div>`;
+}
+
+/** @deprecated Nutze layout() mit LayoutNavOptions; bleibt für Tests exportiert. */
+export function adminNav(user?: AdminUser, path = "/"): string {
+  if (!user) return "";
+  return renderNavPills(user, path);
+}
+
+export function layout(
+  title: string,
+  body: string,
+  nav?: LayoutNavOptions | string,
+): string {
+  const headerInner =
+    typeof nav === "string"
+      ? `<div class="header-bar"><h1>Frei &amp; Fritz — Buchung</h1>${nav ? `<nav class="header-nav" aria-label="Hauptnavigation">${nav}</nav>` : ""}</div>`
+      : renderAppHeader(nav);
   return `<!DOCTYPE html>
 <html lang="de">
 <head>
@@ -77,38 +272,10 @@ export function layout(title: string, body: string, nav?: string): string {
 </head>
 <body>
   <header>
-    <div class="wrap">
-      <h1>Frei &amp; Fritz — Buchung</h1>
-      <nav>${nav ?? ""}</nav>
-    </div>
+    <div class="shell">${headerInner}</div>
   </header>
   <main>${body}</main>
-  <p class="privacy-note" style="max-width:960px;margin:0 auto 1rem;padding:0 1rem">Admin-Aktionen werden sicherheitsrelevant protokolliert.</p>
+  <p class="privacy-note" style="max-width:1120px;margin:0 auto 1rem;padding:0 1rem">Admin-Aktionen werden sicherheitsrelevant protokolliert.</p>
 </body>
 </html>`;
-}
-
-export function adminNav(user?: AdminUser): string {
-  if (!user) return "";
-  const role = user.role;
-  const links: string[] = [];
-  if (role === "super_admin" || role === "admin") {
-    links.push(`<a href="/">Kalender</a>`);
-    links.push(`<a href="/buchungen/neu">Neue Buchung</a>`);
-  }
-  if (role === "super_admin" || role === "admin" || role === "door_helper") {
-    links.push(`<a href="/schnell-pin">5-Min-PIN</a>`);
-  }
-  if (role === "super_admin" || role === "admin") {
-    links.push(`<a href="/admin/unifi">UniFi</a>`);
-    links.push(`<a href="/admin/audit">Audit</a>`);
-  }
-  if (role === "super_admin") {
-    links.push(`<a href="/admin/admins">Admins</a>`);
-  }
-  return `
-    ${links.join("")}
-    <form method="post" action="/logout" style="display:inline;margin-left:.75rem">
-      <button class="btn secondary" type="submit" style="padding:.35rem .7rem">Abmelden</button>
-    </form>`;
 }

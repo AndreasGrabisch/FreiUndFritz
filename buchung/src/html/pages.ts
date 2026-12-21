@@ -394,14 +394,43 @@ export function renderAdminUsersPage(
       </tr>`;
     })
     .join("");
+
+  const mobileItems = users
+    .map((u) => {
+      const roleFormMobile = `<form method="post" action="/admin/admins/${escapeHtml(u.id)}/role" class="role-form">
+        <label>Rolle ändern</label>
+        <select name="role">
+          <option value="super_admin" ${u.role === "super_admin" ? "selected" : ""}>super_admin</option>
+          <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
+          <option value="door_helper" ${u.role === "door_helper" ? "selected" : ""}>door_helper</option>
+        </select>
+        <button class="btn secondary" type="submit">Rolle speichern</button>
+      </form>`;
+      const toggleMobile =
+        u.status === "disabled"
+          ? `<form method="post" action="/admin/admins/${escapeHtml(u.id)}/enable"><button class="btn secondary block" type="submit">Reaktivieren</button></form>`
+          : `<form method="post" action="/admin/admins/${escapeHtml(u.id)}/disable" onsubmit="return confirm('Admin sperren?');"><button class="btn danger block" type="submit">Sperren</button></form>`;
+      return `<div class="admin-mobile-item">
+        <dl>
+          <dt>E-Mail</dt><dd>${escapeHtml(u.email)}</dd>
+          <dt>Rolle</dt><dd>${escapeHtml(u.role)}</dd>
+          <dt>Status</dt><dd>${escapeHtml(u.status)}</dd>
+        </dl>
+        ${roleFormMobile}
+        ${u.id === current.id ? '<p class="muted" style="margin:.5rem 0 0">Sie</p>' : toggleMobile}
+      </div>`;
+    })
+    .join("");
+
   const body = `${f}
   <div class="card">
     <p><a href="/">← Zurück</a> · <a href="/admin/audit">Audit</a></p>
     <h2>Admin-Benutzer</h2>
-    <table>
+    <div class="table-scroll admin-table-desktop"><table>
       <thead><tr><th>E-Mail</th><th>Rolle</th><th>Status</th><th>Rolle ändern</th><th>Sperre</th></tr></thead>
       <tbody>${rows}</tbody>
-    </table>
+    </table></div>
+    <div class="admin-mobile-list">${mobileItems}</div>
   </div>
   <div class="card">
     <h2>Neuen Admin einladen</h2>
@@ -474,6 +503,20 @@ export function renderAuditPage(
     )
     .join("");
 
+  const mobileAudit = rows
+    .map(
+      (r) => `<div class="admin-mobile-item">
+      <dl>
+        <dt>Zeit</dt><dd>${escapeHtml(r.occurred_at)}</dd>
+        <dt>Actor</dt><dd>${escapeHtml(r.actor_email)}</dd>
+        <dt>Aktion</dt><dd>${escapeHtml(r.action)}</dd>
+        <dt>Ergebnis</dt><dd>${escapeHtml(r.result)}</dd>
+        <dt>Ziel</dt><dd>${escapeHtml(r.target_type ?? "—")}${r.target_id ? ` / ${escapeHtml(r.target_id)}` : ""}</dd>
+      </dl>
+    </div>`,
+    )
+    .join("");
+
   const body = `
   <div class="card">
     <p><a href="/">← Zurück</a>${user.role === "super_admin" ? ' · <a href="/admin/admins">Admins</a>' : ""}</p>
@@ -508,10 +551,11 @@ export function renderAuditPage(
       </div>
       <div style="align-self:end"><button class="btn secondary" type="submit">Filtern</button></div>
     </form>
-    <table>
+    <div class="table-scroll admin-table-desktop"><table>
       <thead><tr><th>Zeit (UTC)</th><th>Actor</th><th>Aktion</th><th>Ergebnis</th><th>Ziel</th></tr></thead>
       <tbody>${tableRows || '<tr><td colspan="5" class="muted">Keine Einträge</td></tr>'}</tbody>
-    </table>
+    </table></div>
+    <div class="admin-mobile-list">${mobileAudit || '<p class="muted">Keine Einträge</p>'}</div>
     <p class="muted">Seite ${page} / ${pages} (${total} Einträge)</p>
     <div>
       ${page > 1 ? `<a class="btn secondary" href="/admin/audit?${escapeHtml(qs(page - 1))}">← Zurück</a> ` : ""}

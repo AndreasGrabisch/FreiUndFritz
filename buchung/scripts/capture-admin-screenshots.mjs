@@ -15,8 +15,19 @@ async function login(page) {
   await page.waitForURL(/\/admin\/admins/);
 }
 
+async function assertNoHorizontalOverflow(page, label) {
+  const metrics = await page.evaluate(() => {
+    const doc = document.documentElement;
+    return { sw: doc.scrollWidth, cw: doc.clientWidth };
+  });
+  if (metrics.sw > metrics.cw) {
+    throw new Error(`${label}: scrollWidth ${metrics.sw} > clientWidth ${metrics.cw}`);
+  }
+}
+
 async function shot(page, name, width) {
   await page.setViewportSize({ width, height: Math.round(width * 1.6) });
+  if (width <= 640) await assertNoHorizontalOverflow(page, `${name}@${width}`);
   await page.screenshot({ path: `${OUT}/${name}-${width}.png`, fullPage: true });
 }
 
